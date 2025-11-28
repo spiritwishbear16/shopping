@@ -1,0 +1,62 @@
+function doGet() {
+  return HtmlService.createTemplateFromFile('Index')
+      .evaluate()
+      .setTitle('Aifang Kids 線上商店')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function getProductData() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  
+  // --- 步驟 1: 讀取分類設定 (第二分頁) ---
+  var catSheetName = '商品分類與代碼範例 (供主表 B 欄位使用)';
+  var catSheet = ss.getSheetByName(catSheetName);
+  var categoryMapping = {}; // 用來對照: { "top": "上衣", "set": "套裝" }
+  var categoryList = [];    // 用來給前端顯示按鈕順序
+
+  if (catSheet) {
+    var lastRowCat = catSheet.getLastRow();
+    if (lastRowCat >= 2) {
+      // 讀取 A欄(名稱) 和 B欄(代碼)
+      var catValues = catSheet.getRange(2, 1, lastRowCat - 1, 2).getValues();
+      catValues.forEach(function(row) {
+        var name = row[0].toString().trim(); // A欄: 上衣, VIVID-I 等
+        var code = row[1].toString().trim(); // B欄: top
+        if (code && name) {
+          categoryMapping[code] = name;
+          categoryList.push(name);
+        }
+      });
+    }
+  }
+
+  // ★★★ 修改重點：在此處將分類列表依照 A-Z 進行排序 (包含 VIVID-I, POISSON 等) ★★★
+  categoryList.sort(); 
+
+  // --- 步驟 2: 讀取商品資料 (第一分頁) ---
+  var sheet = ss.getSheets()[0]; 
+  var lastRow = sheet.getLastRow();
+  var lastCol = sheet.getLastColumn();
+  
+  if (lastRow < 2) return { products: [], categories: categoryList };
+
+  // 抓取商品資料
+  var data = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+
+  // --- 步驟 3: 將商品資料中的「代碼」轉換為「中文名稱」 ---
+  var processedData = data.map(function(row) {
+    var originalCode = row[1] ? row[1].toString().trim() : '';
+    // 如果對照表中有這個代碼，就換成中文名稱；否則保留原樣
+    if (categoryMapping[originalCode]) {
+      row[1] = categoryMapping[originalCode];
+    }
+    return row;
+  });
+  
+  // 回傳物件包含：處理後的商品資料 + 已排序的分類列表
+  return {
+    products: processedData,
+    categories: categoryList
+  };
+}
